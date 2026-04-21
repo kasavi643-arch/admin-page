@@ -17,8 +17,8 @@ const HOSTELS = Array.from(new Set(STUDENTS.map((s) => s.hostel)));
 
 export const GatePassHome = () => {
   const { user, requests } = useApp();
-  const pending = requests.filter((r) => r.status === "pending_gatepass").length;
-  const approved = requests.filter((r) => ["approved", "exited", "arrived"].includes(r.status)).length;
+  const pending = requests.filter((r) => r.status === "pending_warden_gatepass").length;
+  const approved = requests.filter((r) => r.status === "pending_security" || ["approved", "exited", "arrived"].includes(r.status)).length;
   return (
     <PortalLayout>
       <section className="container py-10">
@@ -89,8 +89,8 @@ const GatePassTable = ({ title, filter, canIssue }: { title: string; filter: (r:
 };
 
 export const GatePassPending = () => (
-  <GatePassTable title="Pending requests" filter={(r) => r.status === "pending_gatepass"} canIssue />
+  <GatePassTable title="Pending requests" filter={(r) => r.status === "pending_warden_gatepass"} canIssue />
 );
 export const GatePassApproved = () => (
-  <GatePassTable title="Gate pass issued" filter={(r) => ["approved", "exited", "arrived"].includes(r.status)} canIssue={false} />
+  <GatePassTable title="Gate pass issued" filter={(r) => r.status === "pending_security" || ["approved", "exited", "arrived"].includes(r.status)} canIssue={false} />
 );

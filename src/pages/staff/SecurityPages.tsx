@@ -14,7 +14,7 @@ import { RequestDetailDialog } from "@/components/portal/RequestDetailDialog";
 
 export const SecurityHome = () => {
   const { user, requests } = useApp();
-  const approved = requests.filter((r) => r.status === "approved").length;
+  const approved = requests.filter((r) => r.status === "pending_security").length;
   const exited = requests.filter((r) => r.status === "exited").length;
   const arrived = requests.filter((r) => r.status === "arrived").length;
   return (
@@ -74,7 +74,7 @@ const SecuritySection = ({ title, filter, action }: { title: string; filter: (r:
 };
 
 export const SecurityApproved = () => (
-  <SecuritySection title="Approved · awaiting exit" filter={(r) => r.status === "approved"} action="exit" />
+  <SecuritySection title="Approved · awaiting exit" filter={(r) => r.status === "pending_security"} action="exit" />
 );
 export const SecurityExited = () => (
   <SecuritySection title="Exited · awaiting arrival" filter={(r) => r.status === "exited"} action="arrive" />

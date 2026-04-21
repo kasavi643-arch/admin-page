@@ -31,8 +31,8 @@ export type Shift = 1 | 2;
 export type RequestStatus =
   | "pending_hod"
   | "pending_dean"
-  | "pending_warden"
-  | "pending_gatepass"
+  | "pending_warden_gatepass"
+  | "pending_security"
   | "approved"
   | "exited"
   | "arrived"
@@ -49,6 +49,7 @@ export interface Student {
   shift: Shift;
   department: string;
   parentId: string;
+  parentPhone: string;
   photo?: string;
 }
 

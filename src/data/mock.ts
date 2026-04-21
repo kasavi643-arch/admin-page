@@ -31,6 +31,7 @@ export const STUDENTS: Student[] = [
     shift: 1,
     department: "Physics",
     parentId: "parent-1",
+    parentPhone: "9876543210",
     photo: "",
   },
   {
@@ -43,6 +44,7 @@ export const STUDENTS: Student[] = [
     shift: 2,
     department: "Mathematics",
     parentId: "parent-2",
+    parentPhone: "9876543211",
     photo: "",
   },
 ];

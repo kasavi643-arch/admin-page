@@ -3,10 +3,10 @@ import { StaffTablePage, isPendingFor } from "@/components/portal/StaffTablePage
 import type { PermissionRequest } from "@/types/domain";
 
 export const WardenHome = () => (
-  <StaffHome role="warden" pendingStatus="pending_warden" basePath="/warden" approvalWindow={{ start: "08:00", end: "18:00" }} showNotArrived />
+  <StaffHome role="warden" pendingStatus="pending_warden_gatepass" basePath="/warden" approvalWindow={{ start: "08:00", end: "18:00" }} showNotArrived />
 );
 export const WardenPending = () => (
-  <StaffTablePage role="warden" title="Pending requests" basePath="/warden" filter={isPendingFor("pending_warden")} variant="pending" />
+  <StaffTablePage role="warden" title="Pending requests" basePath="/warden" filter={isPendingFor("pending_warden_gatepass")} variant="pending" />
 );
 export const WardenApproved = () => (
   <StaffTablePage role="warden" title="Approved requests" basePath="/warden"
