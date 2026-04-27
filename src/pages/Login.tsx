@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "@/store/useApp";
 import { ROLE_LABELS, type Role } from "@/types/domain";
@@ -65,7 +65,7 @@ const Login = () => {
             </div>
           </div>
           <h2 className="font-display text-3xl text-foreground">Welcome Back</h2>
-          <p className="text-sm text-muted-foreground mt-1 mb-8">Sign in to continue to the portal.</p>
+          <p className="text-sm text-muted-foreground mt-1 mb-8">Select your role to continue to the portal.</p>
 
           <div className="space-y-2">
             <Label htmlFor="role" className="text-sm font-medium">
@@ -84,12 +84,11 @@ const Login = () => {
           </div>
 
           <Button type="submit" disabled={!role} className="w-full mt-6 h-12 bg-gradient-hero hover:opacity-95 text-primary-foreground font-medium tracking-wide">
-            Continue to Portal
+            Continue
           </Button>
 
           <p className="text-[11px] text-muted-foreground mt-6 leading-relaxed">
-            Demo build · all roles open with mock data. Once Lovable Cloud and Google sign-in are enabled, only authorised
-            college email addresses will be able to access this portal.
+            Demo: Select a role and continue to open the portal with demo access.
           </p>
         </form>
       </div>

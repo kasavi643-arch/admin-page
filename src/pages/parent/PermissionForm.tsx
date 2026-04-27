@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PortalLayout } from "@/components/portal/PortalLayout";
 import { findStudent, useApp } from "@/store/useApp";
@@ -16,6 +16,41 @@ import { PARENTS, STAFF } from "@/data/mock";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type PType = "day_out" | "night_out" | "special";
+
+// Time restrictions based on shift and permission type
+const TIME_RESTRICTIONS = {
+  // Shift 1: 8:00 AM - 7:00 PM
+  shift1: {
+    day_out: { start: "08:00", end: "19:00" },
+    night_out: { start: "17:00", end: "20:00" },
+    special: { start: "08:00", end: "19:00" },
+  },
+  // Shift 2: 12:30 PM - 7:00 PM
+  shift2: {
+    day_out: { start: "12:30", end: "19:00" },
+    night_out: { start: "17:00", end: "20:00" },
+    special: { start: "12:30", end: "19:00" },
+  },
+};
+
+// Generate times based on shift and permission type
+const getFilteredTimes = (shift: number | undefined, type: PType | "") => {
+  if (!shift || !type) return TIMES;
+  
+  const restriction = TIME_RESTRICTIONS[shift === 1 ? "shift1" : "shift2"][type as keyof typeof TIME_RESTRICTIONS.shift1];
+  if (!restriction) return TIMES;
+  
+  const [startH, startM] = restriction.start.split(":").map(Number);
+  const [endH, endM] = restriction.end.split(":").map(Number);
+  const startMinutes = startH * 60 + startM;
+  const endMinutes = endH * 60 + endM;
+  
+  return TIMES.filter((t) => {
+    const [h, m] = t.value.split(":").map(Number);
+    const timeMinutes = h * 60 + m;
+    return timeMinutes >= startMinutes && timeMinutes <= endMinutes;
+  });
+};
 
 const TIMES = Array.from({ length: 14 * 4 }).map((_, i) => {
   const m = i * 15 + 6 * 60; // 06:00 to 20:00
@@ -38,14 +73,76 @@ const PermissionForm = () => {
   const { studentId = "" } = useParams();
   const student = findStudent(studentId);
   const navigate = useNavigate();
-  const { user, addRequest } = useApp();
+  const { user, addRequest, requests } = useApp();
   const { toast } = useToast();
-  const [form, setForm] = useState(empty);
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const draftKey = `permissionFormDraft_${studentId}`;
+
+  const loadDraft = () => {
+    const saved = localStorage.getItem(draftKey);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        // Convert date strings back to Date objects
+        if (parsed.leaveDate) parsed.leaveDate = new Date(parsed.leaveDate);
+        if (parsed.arriveDate) parsed.arriveDate = new Date(parsed.arriveDate);
+        return parsed;
+      } catch {
+        return empty;
+      }
+    }
+    return empty;
+  };
+
+  const saveDraft = (data: typeof empty) => {
+    localStorage.setItem(draftKey, JSON.stringify(data));
+  };
+
+  const [form, setForm] = useState(loadDraft);
   const [preview, setPreview] = useState<{ open: boolean; subject: string; body: string }>({ open: false, subject: "", body: "" });
 
-  const update = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((s) => ({ ...s, [k]: v }));
+  const update = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
+    setForm((s) => {
+      const newForm = { ...s, [k]: v };
+      // Debounce save
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = setTimeout(() => saveDraft(newForm), 1000); // 1 second debounce
+      return newForm;
+    });
+  };
 
-  const isValid = useMemo(() => form.type && form.leaveDate && form.leaveTime && form.arriveDate && form.arriveTime && form.destination, [form]);
+  // Check if permission limit exceeded for current semester, by request type
+  const getCurrentSemesterPermissions = useMemo(() => {
+    if (!student || !form.type) return 0;
+    
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1; // 1-12
+    
+    // Semester 1: Jan-Jun, Semester 2: Jul-Dec
+    const semesterStart = currentMonth <= 6 
+      ? new Date(currentYear, 0, 1) // Jan 1
+      : new Date(currentYear, 6, 1); // Jul 1
+    const semesterEnd = currentMonth <= 6 
+      ? new Date(currentYear, 5, 30, 23, 59, 59) // Jun 30
+      : new Date(currentYear, 11, 31, 23, 59, 59); // Dec 31
+    
+    return requests.filter(r => {
+      const requestDate = new Date(r.createdAt);
+      return r.studentId === student.id && 
+             r.type === form.type &&
+             requestDate >= semesterStart && 
+             requestDate <= semesterEnd &&
+             r.status !== "rejected";
+    }).length;
+  }, [student, requests, form.type]);
+
+  const isPermissionLimitExceeded = useMemo(() => {
+    return (form.type === "special" || form.type === "night_out") && getCurrentSemesterPermissions >= 3;
+  }, [form.type, getCurrentSemesterPermissions]);
+
+  const isValid = useMemo(() => form.type && form.leaveDate && form.leaveTime && form.arriveDate && form.arriveTime && form.destination && !isPermissionLimitExceeded, [form, isPermissionLimitExceeded]);
 
   const buildIso = (d?: Date, t?: string) => {
     if (!d || !t) return "";
@@ -57,6 +154,17 @@ const PermissionForm = () => {
 
   const handleGenerate = () => {
     if (!isValid || !student || !user?.parentId) return;
+
+    if (isPermissionLimitExceeded) {
+      const typeLabel = form.type === "special" ? "Special Permission" : "Night Out";
+      toast({
+        title: "Permission Limit Exceeded",
+        description: `You have already used ${getCurrentSemesterPermissions} out of 3 allowed ${typeLabel} permissions this semester.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
     const expectedLeave = buildIso(form.leaveDate, form.leaveTime);
     const expectedReturn = buildIso(form.arriveDate, form.arriveTime);
 
@@ -76,6 +184,10 @@ const PermissionForm = () => {
       expectedLeave,
       expectedReturn,
     });
+
+    // Clear draft after submission
+    localStorage.removeItem(draftKey);
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
 
     setPreview({ open: true, subject, body });
     toast({
@@ -106,6 +218,33 @@ const PermissionForm = () => {
                 <SelectItem value="special">Special Permission</SelectItem>
               </SelectContent>
             </Select>
+            {form.type && student?.shift && (
+              <p className="text-xs text-muted-foreground mt-2">
+                Allowed time for Shift {student.shift}: {" "}
+                {student.shift === 1 
+                  ? (form.type === "night_out" ? "5:00 PM - 8:00 PM" : "8:00 AM - 7:00 PM")
+                  : (form.type === "night_out" ? "5:00 PM - 8:00 PM" : "12:30 PM - 7:00 PM")
+                }
+              </p>
+            )}
+            {(form.type === "special" || form.type === "night_out") && (
+              <div className="mt-3 p-3 rounded-lg bg-secondary/40">
+                <div className="text-sm font-medium mb-1">Semester Permission Limit</div>
+                <div className="text-xs text-muted-foreground mb-2">
+                  {(form.type === "special" ? "Special Permission" : "Night Out")} is limited to 3 per semester
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="text-lg font-mono">
+                    {getCurrentSemesterPermissions}/3
+                  </div>
+                  {getCurrentSemesterPermissions >= 3 && (
+                    <div className="text-xs text-destructive font-medium">
+                      Limit reached - cannot apply
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </Field>
 
           <Field label="Q2. Is this a medical emergency?">
@@ -117,10 +256,22 @@ const PermissionForm = () => {
 
           <div className="grid md:grid-cols-2 gap-6">
             <Field label="Q3. Expected leaving date & time">
-              <DateTimePair date={form.leaveDate} time={form.leaveTime} onDate={(d) => update("leaveDate", d)} onTime={(t) => update("leaveTime", t)} />
+              <DateTimePair 
+                date={form.leaveDate} 
+                time={form.leaveTime} 
+                onDate={(d) => update("leaveDate", d)} 
+                onTime={(t) => update("leaveTime", t)}
+                times={getFilteredTimes(student?.shift, form.type)}
+              />
             </Field>
             <Field label="Q4. Expected arrival date & time">
-              <DateTimePair date={form.arriveDate} time={form.arriveTime} onDate={(d) => update("arriveDate", d)} onTime={(t) => update("arriveTime", t)} />
+              <DateTimePair 
+                date={form.arriveDate} 
+                time={form.arriveTime} 
+                onDate={(d) => update("arriveDate", d)} 
+                onTime={(t) => update("arriveTime", t)}
+                times={getFilteredTimes(student?.shift, form.type)}
+              />
             </Field>
           </div>
 
@@ -163,7 +314,7 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
   </div>
 );
 
-const DateTimePair = ({ date, time, onDate, onTime }: { date?: Date; time: string; onDate: (d?: Date) => void; onTime: (t: string) => void }) => (
+const DateTimePair = ({ date, time, onDate, onTime, times = TIMES }: { date?: Date; time: string; onDate: (d?: Date) => void; onTime: (t: string) => void; times?: typeof TIMES }) => (
   <div className="grid grid-cols-[1fr_140px] gap-2">
     <Popover>
       <PopoverTrigger asChild>
@@ -179,7 +330,7 @@ const DateTimePair = ({ date, time, onDate, onTime }: { date?: Date; time: strin
     <Select value={time} onValueChange={onTime}>
       <SelectTrigger className="bg-background"><SelectValue placeholder="Time" /></SelectTrigger>
       <SelectContent className="max-h-72">
-        {TIMES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+        {times.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
       </SelectContent>
     </Select>
   </div>

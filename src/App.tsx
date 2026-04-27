@@ -13,11 +13,11 @@ import ParentApproved from "./pages/parent/ParentApproved";
 import ParentRejected from "./pages/parent/ParentRejected";
 import PermissionForm from "./pages/parent/PermissionForm";
 
-import { DeanPending, DeanApproved, DeanRejected } from "./pages/staff/DeanPages";
-import { HodPending, HodApproved, HodRejected } from "./pages/staff/HodPages";
-import { WardenPending, WardenApproved, WardenRejected, WardenNotArrived } from "./pages/staff/WardenPages";
-import { GatePassPending, GatePassApproved } from "./pages/staff/GatePassPages";
-import { SecurityApproved, SecurityExited, SecurityNotArrived } from "./pages/staff/SecurityPages";
+import { DeanHome, DeanPending, DeanApproved, DeanRejected } from "./pages/staff/DeanPages";
+import { HodHome, HodPending, HodApproved, HodRejected } from "./pages/staff/HodPages";
+import { WardenHome, WardenPending, WardenApproved, WardenRejected, WardenNotArrived } from "./pages/staff/WardenPages";
+import { GatePassHome, GatePassPending, GatePassApproved } from "./pages/staff/GatePassPages";
+import { SecurityHome, SecurityApproved, SecurityExited, SecurityNotArrived } from "./pages/staff/SecurityPages";
 
 const queryClient = new QueryClient();
 
@@ -43,31 +43,31 @@ const App = () => (
           <Route path="/parent/rejected" element={<Protected><ParentRejected /></Protected>} />
 
           {/* Dean */}
-          <Route path="/dean" element={<Protected><Index /></Protected>} />
+          <Route path="/dean" element={<Protected><DeanHome /></Protected>} />
           <Route path="/dean/pending" element={<Protected><DeanPending /></Protected>} />
           <Route path="/dean/approved" element={<Protected><DeanApproved /></Protected>} />
           <Route path="/dean/rejected" element={<Protected><DeanRejected /></Protected>} />
 
           {/* HOD */}
-          <Route path="/hod" element={<Protected><Index /></Protected>} />
+          <Route path="/hod" element={<Protected><HodHome /></Protected>} />
           <Route path="/hod/pending" element={<Protected><HodPending /></Protected>} />
           <Route path="/hod/approved" element={<Protected><HodApproved /></Protected>} />
           <Route path="/hod/rejected" element={<Protected><HodRejected /></Protected>} />
 
           {/* Warden */}
-          <Route path="/warden" element={<Protected><Index /></Protected>} />
+          <Route path="/warden" element={<Protected><WardenHome /></Protected>} />
           <Route path="/warden/pending" element={<Protected><WardenPending /></Protected>} />
           <Route path="/warden/approved" element={<Protected><WardenApproved /></Protected>} />
           <Route path="/warden/rejected" element={<Protected><WardenRejected /></Protected>} />
           <Route path="/warden/not-arrived" element={<Protected><WardenNotArrived /></Protected>} />
 
           {/* Gate Pass */}
-          <Route path="/gatepass" element={<Protected><Index /></Protected>} />
+          <Route path="/gatepass" element={<Protected><GatePassHome /></Protected>} />
           <Route path="/gatepass/pending" element={<Protected><GatePassPending /></Protected>} />
           <Route path="/gatepass/approved" element={<Protected><GatePassApproved /></Protected>} />
 
           {/* Security */}
-          <Route path="/security" element={<Protected><Index /></Protected>} />
+          <Route path="/security" element={<Protected><SecurityHome /></Protected>} />
           <Route path="/security/approved" element={<Protected><SecurityApproved /></Protected>} />
           <Route path="/security/exited" element={<Protected><SecurityExited /></Protected>} />
           <Route path="/security/not-arrived" element={<Protected><SecurityNotArrived /></Protected>} />

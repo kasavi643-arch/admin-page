@@ -1,20 +1,25 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { REQUESTS, STAFF, STUDENTS, PARENTS } from "@/data/mock";
+import { REQUESTS, STAFF, STUDENTS, PARENTS, type StaffMember } from "@/data/mock";
 import type { PermissionRequest, Role } from "@/types/domain";
+import { ROLE_LABELS } from "@/types/domain";
+import { useNotifications, createNotificationMessage } from "./useNotifications";
+import { sendEmailNotification } from "@/lib/email";
 
 type SessionUser = {
   role: Role;
   name: string;
   email: string;
   parentId?: string;
+  department?: string;
 };
 
 interface AppState {
   user: SessionUser | null;
   requests: PermissionRequest[];
   students: typeof STUDENTS;
-  login: (role: Role) => void;
+  parents: typeof PARENTS;
+  login: (role: Role) => boolean;
   logout: () => void;
   addRequest: (r: Omit<PermissionRequest, "id" | "createdAt" | "status" | "approvals" | "permissionCount">) => void;
   updateRequest: (id: string, patch: Partial<PermissionRequest>) => void;
@@ -23,28 +28,54 @@ interface AppState {
   removeRequest: (id: string) => void;
   addStudent: (student: Omit<typeof STUDENTS[number], "id">) => void;
   updateStudent: (id: string, patch: Partial<typeof STUDENTS[number]>) => void;
+  addParent: (parent: Omit<typeof PARENTS[number], "id">) => void;
+  staff: Record<string, StaffMember>;
+  addStaff: (id: string, staff: StaffMember) => void;
+  updateStaff: (id: string, patch: Partial<StaffMember>) => void;
 }
 
-// Email notification simulation - logs to console
-const sendEmailNotification = (
+const sendEmailNotification = async (
   to: string,
   toName: string,
   subject: string,
   body: string
 ) => {
-  console.log(`
-╔════════════════════════════════════════════════════════════╗
-║                    EMAIL NOTIFICATION                       ║
-╠════════════════════════════════════════════════════════════╣
-║  To: ${toName} <${to}>
-║  Subject: ${subject}
-║────────────────────────────────────────────────────────────║
-║  ${body}
-╚════════════════════════════════════════════════════════════╝
-  `);
+  const result = await sendEmailNotification(to, toName, subject, body);
+  if (!result.success && !result.fallback) {
+    console.warn("Email sending failed, logged to console instead");
+  }
+  return result;
 };
 
-// Get next approvers based on current status
+// Find user by email from mock data
+const findUserByEmail = (email: string): SessionUser | null => {
+  // Check parents
+  const parent = PARENTS.find(p => p.email === email);
+  if (parent) {
+    return {
+      role: "parent",
+      name: parent.name,
+      email: parent.email,
+      parentId: parent.id
+    };
+  }
+
+  // Check staff
+  const staffEntry = Object.entries(STAFF).find(([key, staff]) => staff.email === email);
+  if (staffEntry) {
+    const [key, staff] = staffEntry;
+    return {
+      role: staff.role,
+      name: staff.name,
+      email: staff.email,
+      department: staff.department
+    };
+  }
+
+  return null;
+};
+
+export { findUserByEmail };
 const getNextApprovers = (
   currentStatus: PermissionRequest["status"],
   requestType: PermissionRequest["type"]
@@ -163,28 +194,57 @@ const getRequiredApproversForStatus = (status: PermissionRequest["status"]): Rol
 
 export const useApp = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       requests: REQUESTS,
       students: STUDENTS,
-            addStudent: (student) =>
-              set((s) => {
-                const newStudent = { ...student, id: `student-${Date.now()}` };
-                return { students: [...s.students, newStudent] };
-              }),
-            updateStudent: (id, patch) =>
-              set((s) => ({ students: s.students.map((stu) => stu.id === id ? { ...stu, ...patch } : stu) })),
+      parents: PARENTS,
+      staff: STAFF,
+      addStudent: (student) =>
+        set((s) => {
+          const newStudent = { ...student, id: `student-${Date.now()}` };
+          return { students: [...s.students, newStudent] };
+        }),
+      addStaff: (id, staff) =>
+        set((s) => ({ staff: { ...s.staff, [id]: staff } })),
+      updateStaff: (id, patch) =>
+        set((s) => ({ staff: { ...s.staff, [id]: { ...s.staff[id], ...patch } } })),
+      updateStudent: (id, patch) =>
+        set((s) => ({ students: s.students.map((stu) => stu.id === id ? { ...stu, ...patch } : stu) })),
+      addParent: (parent) =>
+        set((s) => {
+          const newParent = { ...parent, id: `parent-${Date.now()}` };
+          return { parents: [...s.parents, newParent] };
+        }),
       login: (role) => {
-        const userMap: Record<Role, SessionUser> = {
-          parent: { role, name: PARENTS[0].name, email: PARENTS[0].email, parentId: PARENTS[0].id },
-          dean: { role, ...STAFF.dean },
-          hod: { role, ...STAFF.hod_cs },
-          warden: { role, ...STAFF.warden },
-          gatepass: { role, ...STAFF.gatepass },
-          security: { role, ...STAFF.security },
-          admin: { role, ...STAFF.admin },
-        };
-        set({ user: userMap[role] });
+        // Create demo user based on role
+        let demoUser: SessionUser;
+        
+        if (role === "parent") {
+          demoUser = {
+            role: "parent",
+            name: "Demo Parent",
+            email: "demo.parent@wcc.edu.in",
+            parentId: "demo-parent"
+          };
+        } else {
+          // For staff roles, find the first staff member with that role
+          const staffEntry = Object.entries(STAFF).find(([key, staff]) => staff.role === role);
+          if (staffEntry) {
+            const [key, staff] = staffEntry;
+            demoUser = {
+              role: staff.role,
+              name: staff.name,
+              email: staff.email,
+              department: staff.department
+            };
+          } else {
+            return false; // Role not found
+          }
+        }
+        
+        set({ user: demoUser });
+        return true;
       },
       logout: () => set({ user: null }),
       addRequest: (r) =>
@@ -214,6 +274,35 @@ export const useApp = create<AppState>()(
           const alreadyApproved = request.approvals.some((a) => a.role === role);
           if (alreadyApproved) return s;
 
+          // Check permission limit for special and night_out types separately
+          if (request.type === "special" || request.type === "night_out") {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth() + 1; // 1-12
+            
+            // Semester 1: Jan-Jun, Semester 2: Jul-Dec
+            const semesterStart = currentMonth <= 6 
+              ? new Date(currentYear, 0, 1) // Jan 1
+              : new Date(currentYear, 6, 1); // Jul 1
+            const semesterEnd = currentMonth <= 6 
+              ? new Date(currentYear, 5, 30, 23, 59, 59) // Jun 30
+              : new Date(currentYear, 11, 31, 23, 59, 59); // Dec 31
+            
+            const semesterPermissions = s.requests.filter(r => {
+              const requestDate = new Date(r.createdAt);
+              return r.studentId === request.studentId && 
+                     r.type === request.type &&
+                     requestDate >= semesterStart && 
+                     requestDate <= semesterEnd &&
+                     r.status !== "rejected"; // Don't count rejected requests
+            }).length;
+            
+            if (semesterPermissions > 3) {
+              // Don't allow approval if limit exceeded
+              return s;
+            }
+          }
+
           // For pending_warden_gatepass, need BOTH warden and gatepass to approve
           let newStatus: PermissionRequest["status"];
           if (request.status === "pending_warden_gatepass") {
@@ -240,14 +329,51 @@ export const useApp = create<AppState>()(
 
           const approverInfo = { role, name: roleName, email: s.user?.email || "" };
 
+          const student = STUDENTS.find((st) => st.id === request.studentId);
+
           // Get next approvers and send notifications
           const nextApprovers = getNextApprovers(request.status, request.type);
           
-          // Send notifications (will be logged to console)
+          // Send notifications (Supabase if configured, else console fallback)
           if (nextApprovers.length > 0) {
             sendApprovalNotifications(request, approverInfo, nextApprovers);
+
+            const parent = PARENTS.find((p) => p.id === request.parentId);
+            if (parent && student) {
+              void sendEmailNotification(
+                parent.email,
+                parent.name,
+                `Request forwarded: ${student.name}`,
+                `Your child's request for ${request.type === "special" ? "Special Permission" : request.type === "day_out" ? "Day Out" : "Night Out"} has been approved by ${approverInfo.name} and forwarded to ${nextApprovers.map((a) => a.name).join(", ")}.`
+              );
+            }
           } else if (newStatus === "approved") {
             sendFinalApprovalNotification(request);
+            const parent = PARENTS.find((p) => p.id === request.parentId);
+            if (parent && student) {
+              void sendEmailNotification(
+                parent.email,
+                parent.name,
+                `Request approved: ${student.name}`,
+                `Your child's request has been fully approved and is ready for gate pass issuance.`
+              );
+            }
+          }
+
+          // Add in-app notification
+          if (student) {
+            const requestTypeLabel = request.type === "special" ? "Special Permission" : 
+                                    request.type === "day_out" ? "Day Out" : "Night Out";
+            
+            if (newStatus === "approved") {
+              useNotifications.getState().addNotification(
+                createNotificationMessage("approval", student.name, requestTypeLabel, "Fully approved")
+              );
+            } else {
+              useNotifications.getState().addNotification(
+                createNotificationMessage("info", student.name, requestTypeLabel, `Forwarded to ${nextApprovers.map(a => a.name).join(", ")}`)
+              );
+            }
           }
 
           return {
@@ -263,16 +389,52 @@ export const useApp = create<AppState>()(
           };
         }),
       reject: (id, role, reason) =>
-        set((s) => ({
-          requests: s.requests.map((r) =>
-            r.id === id ? { ...r, status: "rejected", rejectedBy: role, rejectionReason: reason } : r
-          ),
-        })),
+        set((s) => {
+          const request = s.requests.find((r) => r.id === id);
+          const student = request ? STUDENTS.find((st) => st.id === request.studentId) : null;
+          const parent = request ? PARENTS.find((p) => p.id === request.parentId) : null;
+          
+          if (student && parent) {
+            const requestTypeLabel = request!.type === "special" ? "Special Permission" : 
+                                    request!.type === "day_out" ? "Day Out" : "Night Out";
+            void sendEmailNotification(
+              parent.email,
+              parent.name,
+              `Request rejected: ${student.name}`,
+              `Your child's ${requestTypeLabel} request was rejected by ${ROLE_LABELS[role]}. Reason: ${reason}`
+            );
+          }
+
+          // Add rejection notification
+          if (student) {
+            const requestTypeLabel = request!.type === "special" ? "Special Permission" : 
+                                    request!.type === "day_out" ? "Day Out" : "Night Out";
+            useNotifications.getState().addNotification(
+              createNotificationMessage("rejection", student.name, requestTypeLabel, reason)
+            );
+          }
+
+          return {
+            requests: s.requests.map((r) =>
+              r.id === id ? { ...r, status: "rejected", rejectedBy: role, rejectionReason: reason } : r
+            ),
+          };
+        }),
       removeRequest: (id) => set((s) => ({ requests: s.requests.filter((r) => r.id !== id) })),
     }),
-    { name: "wcc-portal", partialize: (s) => ({ user: s.user, requests: s.requests }) }
+    { 
+      name: "wcc-portal",
+      // Only persist user session, not all the data
+      partialize: (state) => ({ user: state.user })
+    }
   )
 );
 
-export const findStudent = (id: string) => STUDENTS.find((s) => s.id === id);
-export const findParent = (id: string) => PARENTS.find((p) => p.id === id);
+// Helper functions to find student/parent from store state
+export const findStudent = (id: string): ReturnType<typeof useApp>["getState"]["students"][0] | undefined => {
+  return useApp.getState().students.find((s) => s.id === id);
+};
+
+export const findParent = (id: string): ReturnType<typeof useApp>["getState"]["parents"][0] | undefined => {
+  return useApp.getState().parents.find((p) => p.id === id);
+};

@@ -1,0 +1,116 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type NotificationType = "approval" | "rejection" | "reminder" | "info";
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  requestId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+interface NotificationState {
+  notifications: Notification[];
+  unreadCount: number;
+  addNotification: (notification: Omit<Notification, "id" | "read" | "createdAt">) => void;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
+  removeNotification: (id: string) => void;
+  clearAll: () => void;
+}
+
+export const useNotifications = create<NotificationState>()(
+  persist(
+    (set, get) => ({
+      notifications: [],
+      unreadCount: 0,
+
+      addNotification: (notification) => {
+        const newNotification: Notification = {
+          ...notification,
+          id: `notif-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          read: false,
+          createdAt: new Date().toISOString(),
+        };
+
+        set((state) => ({
+          notifications: [newNotification, ...state.notifications].slice(0, 50), // Keep last 50
+          unreadCount: state.unreadCount + 1,
+        }));
+      },
+
+      markAsRead: (id) => {
+        set((state) => {
+          const notification = state.notifications.find((n) => n.id === id);
+          if (!notification || notification.read) return state;
+
+          return {
+            notifications: state.notifications.map((n) =>
+              n.id === id ? { ...n, read: true } : n
+            ),
+            unreadCount: Math.max(0, state.unreadCount - 1),
+          };
+        });
+      },
+
+      markAllAsRead: () => {
+        set((state) => ({
+          notifications: state.notifications.map((n) => ({ ...n, read: true })),
+          unreadCount: 0,
+        }));
+      },
+
+      removeNotification: (id) => {
+        set((state) => {
+          const notification = state.notifications.find((n) => n.id === id);
+          return {
+            notifications: state.notifications.filter((n) => n.id !== id),
+            unreadCount: notification && !notification.read
+              ? Math.max(0, state.unreadCount - 1)
+              : state.unreadCount,
+          };
+        });
+      },
+
+      clearAll: () => {
+        set({ notifications: [], unreadCount: 0 });
+      },
+    }),
+    {
+      name: "hostel-notifications",
+    }
+  )
+);
+
+// Helper to create notification messages
+export const createNotificationMessage = (
+  type: NotificationType,
+  studentName: string,
+  requestType: string,
+  extra?: string
+): { title: string; message: string } => {
+  const messages = {
+    approval: {
+      title: "✅ Request Approved",
+      message: `${studentName}'s ${requestType} request has been approved${extra ? `. ${extra}` : ""}`,
+    },
+    rejection: {
+      title: "❌ Request Rejected",
+      message: `${studentName}'s ${requestType} request has been rejected${extra ? `. Reason: ${extra}` : ""}`,
+    },
+    reminder: {
+      title: "⏰ Action Required",
+      message: `${studentName}'s ${requestType} request is pending your approval`,
+    },
+    info: {
+      title: "ℹ️ Update",
+      message: `${studentName}: ${requestType}`,
+    },
+  };
+
+  return messages[type];
+};

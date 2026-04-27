@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import logo from "@/assets/wcc-logo.png";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NotificationBell } from "./NotificationBell";
 
 export const PortalHeader = () => {
   const { user, logout } = useApp();
@@ -27,6 +28,7 @@ export const PortalHeader = () => {
           </div>
         </Link>
         <nav className="flex items-center gap-3">
+          <NotificationBell />
           <div className="hidden md:flex flex-col items-end leading-tight">
             <span className="text-sm font-medium">{user.name}</span>
             <span className="text-[11px] uppercase tracking-wider text-gold/90">{ROLE_LABELS[user.role]}</span>

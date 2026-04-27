@@ -19,6 +19,7 @@ const Index = () => {
     case "gatepass": return <GatePassHome />;
     case "security": return <SecurityHome />;
     case "admin": return <AdminHome />;
+    default: return <Navigate to="/login" replace />;
   }
 };
 

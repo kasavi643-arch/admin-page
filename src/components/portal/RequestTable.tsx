@@ -2,22 +2,25 @@ import { findParent, findStudent } from "@/store/useApp";
 import { PERMISSION_LABELS, type PermissionRequest } from "@/types/domain";
 import { format } from "date-fns";
 import { StatusBadge } from "./StatusBadge";
-import { Stethoscope, Check, X } from "lucide-react";
+import { Stethoscope, Check, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 
 const fmt = (s?: string) => (s ? format(new Date(s), "dd MMM · HH:mm") : "—");
 
-interface Col { key: string; label: string; }
+interface Col { key: string; label: string; sortable?: boolean; }
 const ALL_COLS: Col[] = [
-  { key: "parent", label: "Parent" },
-  { key: "reg", label: "Reg. No." },
-  { key: "student", label: "Student" },
+  { key: "select", label: "", sortable: false },
+  { key: "parent", label: "Parent", sortable: true },
+  { key: "reg", label: "Reg. No.", sortable: true },
+  { key: "student", label: "Student", sortable: true },
   { key: "hostel", label: "Hostel · Floor" },
   { key: "room", label: "Room" },
   { key: "type", label: "Permission" },
   { key: "count", label: "#" },
   { key: "destination", label: "Destination" },
-  { key: "expLeave", label: "Exp. Leave" },
+  { key: "expLeave", label: "Exp. Leave", sortable: true },
   { key: "expReturn", label: "Exp. Return" },
   { key: "actLeave", label: "Act. Leave" },
   { key: "actReturn", label: "Act. Return" },
@@ -33,6 +36,11 @@ export const RequestTable = ({
   onApprove,
   onReject,
   approveLabel = "Approve",
+  selectedIds,
+  onToggleSelect,
+  sortCol,
+  sortDir,
+  onSort,
 }: {
   rows: PermissionRequest[];
   onRowClick?: (r: PermissionRequest) => void;
@@ -41,9 +49,21 @@ export const RequestTable = ({
   onApprove?: (r: PermissionRequest) => void;
   onReject?: (r: PermissionRequest) => void;
   approveLabel?: string;
+  selectedIds?: Set<string>;
+  onToggleSelect?: (id: string) => void;
+  sortCol?: string;
+  sortDir?: "asc" | "desc";
+  onSort?: (col: string) => void;
 }) => {
   const cols = ALL_COLS.filter((c) => (showActuals ? true : c.key !== "actLeave" && c.key !== "actReturn"));
   const showActions = !!(onApprove || onReject);
+  const showSelect = !!selectedIds && !!onToggleSelect;
+
+  const SortIcon = ({ col }: { col: string }) => {
+    if (!onSort || sortCol !== col) return <ArrowUpDown className="h-3 w-3 ml-1 inline opacity-30" />;
+    return sortDir === "asc" ? <ArrowUp className="h-3 w-3 ml-1 inline" /> : <ArrowDown className="h-3 w-3 ml-1 inline" />;
+  };
+
   return (
     <div className="surface-card overflow-hidden">
       <div className="overflow-x-auto">
@@ -51,7 +71,14 @@ export const RequestTable = ({
           <thead className="bg-secondary/70 text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
               {cols.map((c) => (
-                <th key={c.key} className="text-left font-medium px-4 py-3 whitespace-nowrap">{c.label}</th>
+                <th 
+                  key={c.key} 
+                  className={cn("text-left font-medium px-4 py-3 whitespace-nowrap", c.sortable && onSort && "cursor-pointer hover:bg-secondary/50")}
+                  onClick={() => c.sortable && onSort && onSort(c.key)}
+                >
+                  {c.key === "select" ? "" : c.label}
+                  {c.sortable && onSort && <SortIcon col={c.key} />}
+                </th>
               ))}
               {rejection && <th className="text-left font-medium px-4 py-3">Reason</th>}
               {showActions && <th className="text-left font-medium px-4 py-3 whitespace-nowrap">Actions</th>}
@@ -64,12 +91,21 @@ export const RequestTable = ({
             {rows.map((r) => {
               const s = findStudent(r.studentId);
               const p = findParent(r.parentId);
+              const isSelected = selectedIds?.has(r.id);
               return (
                 <tr
                   key={r.id}
                   onClick={() => onRowClick?.(r)}
                   className="border-t border-border/60 hover:bg-secondary/40 cursor-pointer transition-colors"
                 >
+                  {showSelect && (
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox 
+                        checked={isSelected} 
+                        onCheckedChange={() => onToggleSelect!(r.id)} 
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3 whitespace-nowrap">{p?.name}</td>
                   <td className="px-4 py-3 font-mono text-xs">{s?.regNo}</td>
                   <td className="px-4 py-3 font-medium">{s?.name}</td>
